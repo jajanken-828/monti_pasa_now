@@ -22,6 +22,26 @@ const form = useForm({
     company_address: '',
 });
 
+// Function 1: Blocks non-numeric keys on desktop
+const blockNonNumbers = (event) => {
+    if (!/[0-9]/.test(event.key)) {
+        event.preventDefault();
+    }
+};
+
+// Function 2: Handles the 000-000-000-000 formatting
+const formatTIN = (event) => {
+    let val = event.target.value.replace(/\D/g, "");
+    let formatted = val.match(/.{1,3}/g)?.join("-") || "";
+    
+    if (formatted.length > 15) {
+        formatted = formatted.substring(0, 15);
+    }
+
+    form.tin_number = formatted;
+    event.target.value = formatted;
+};
+
 const isLoaded = ref(false);
 const showPassword = ref(false);
 const showConfirmPassword = ref(false);
@@ -202,9 +222,11 @@ const submit = () => {
 
                                 <div>
                                     <InputLabel for="tin_number" value="TIN Number" class="text-white/90" />
-                                    <TextInput id="tin_number" type="text"
+                                    <TextInput id="tin_number" type="text" inputmode="numeric" 
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border-white/30 text-white placeholder:text-slate-300 rounded-xl focus:border-blue-400 focus:ring-blue-400/40"
-                                        v-model="form.tin_number" maxlength="14" placeholder="000-000-000-000" />
+                                        v-model="form.tin_number" maxlength="13" placeholder="000-000-000-000"
+                                        @keypress="blockNonNumbers"
+                                         @input="formatTIN" />
                                     <InputError class="mt-1 text-red-300" :message="form.errors.tin_number" />
                                 </div>
 

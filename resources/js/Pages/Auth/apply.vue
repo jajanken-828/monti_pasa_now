@@ -35,6 +35,11 @@ const addEmployment = () => {
 const removeEmployment = (index) => {
     employmentRecords.value.splice(index, 1);
 };
+const isOldEnough = (dob) => {
+    if (!dob) return false;
+    const age = Math.floor((new Date() - new Date(dob)) / 31557600000);
+    return age >= 18;
+};
 
 const form = useForm({
     // Existing fields
@@ -51,7 +56,7 @@ const form = useForm({
     postal_zip_code: '',
     position_applied: '',
 
-    notice_period: 'Immediate',
+    notice_period: 'Immediate', // Capitalized to match earlier discussion
 
     sss_file: null,
     philhealth_file: null,
@@ -137,12 +142,33 @@ const submitForm = () => {
         return;
     }
 
+            // Weight Validation Rules bagong add yah
+        const weightVal = parseFloat(form.weight);
+
+        if (form.weight && (weightVal < 30 || weightVal > 200)) {
+            toast.error('Please enter a valid weight (30kg - 200kg).');
+            return;
+        }
+
+        // Height Validation Rules (Optional but recommended)
+        const heightVal = parseFloat(form.height);
+        if (form.height && (heightVal < 100 || heightVal > 250)) {
+            toast.error('Please enter a valid height (100cm - 250cm).');
+            return;
+        }
+
+        if (!isOldEnough(form.date_of_birth)) {
+        toast.error(' Applicants must be 18 years or older.');
+        return;
+    }
+
     const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
     if (!emailRegex.test(form.email)) {
         toast.error('Please enter a valid email address.');
         return;
     }
 
+    // Adjusted to allow 10-12 digits so 09123456789 works perfectly
     if (form.phone_raw.length < 10 || !/^\d{10,12}$/.test(form.phone_raw)) {
         toast.error('Phone number must be valid (10-12 digits). e.g. 09123456789');
         return;
@@ -153,17 +179,7 @@ const submitForm = () => {
         return;
     }
 
-    // Weight and Height Backend Fallback Validation
-    if (form.weight !== '' && form.weight !== null && parseFloat(form.weight) <= 0) {
-        toast.error('Weight must be greater than 0.');
-        return;
-    }
-    if (form.height !== '' && form.height !== null && parseFloat(form.height) <= 0) {
-        toast.error('Height must be greater than 0.');
-        return;
-    }
-
-    // Trim and check for emptiness
+    // Trim and check for emptiness – also show which field is empty
     const street = form.street_address?.trim() || '';
     const city = form.city?.trim() || '';
     const state = form.state_province?.trim() || '';
@@ -229,7 +245,7 @@ const removeFile = (type) => {
     form[type + '_file'] = null;
 };
 
-// Input sanitization
+// Input sanitization (as before)
 const inputWarnings = ref({});
 let warningTimeouts = {};
 
@@ -266,13 +282,6 @@ const blockSpecialForEmail = (e) => {
     if (e.key.length === 1 && !/^[a-zA-Z0-9@.\-]$/.test(e.key)) {
         e.preventDefault();
         triggerWarning('email', 'Invalid character. Only letters, numbers, @, ., and - are allowed.');
-    }
-};
-
-// NEW: Blocks negative signs and exponential letters on number inputs
-const blockNegative = (e) => {
-    if (e.key === '-' || e.key === '+' || e.key === 'e' || e.key === 'E') {
-        e.preventDefault();
     }
 };
 
@@ -320,13 +329,21 @@ watch(() => form.postal_zip_code, (val) => {
     }
 });
 
+// If using <script setup> (Vue 3 Composition API)
 const enforceNumbersOnly = (event) => {
+    // 1. Strip out non-numeric characters (handles copy-pasted text)
     const cleanedValue = event.target.value.replace(/[^0-9]/g, '');
+    
+    // 2. Force the actual HTML DOM element to update immediately 
+    // (This bypasses Vue's lazy reactivity quirk)
     event.target.value = cleanedValue;
+    
+    // 3. Sync the cleaned value back to your Vue model
     form.phone_raw = cleanedValue;
 };
 
 const blockNonNumbers = (event) => {
+    // Blocks the keystroke entirely if the key pressed isn't a number 0-9
     if (!/[0-9]/.test(event.key)) {
         event.preventDefault();
     }
@@ -334,6 +351,7 @@ const blockNonNumbers = (event) => {
 
 const activePositions = ref([]);
 
+// 2. Create the fetch function
 const fetchActivePositions = async () => {
     try {
         const response = await fetch('/active-positions');
@@ -342,13 +360,15 @@ const fetchActivePositions = async () => {
             const data = await response.json();
             activePositions.value = data;
         }
+
     } catch (error) {
         console.error("Error fetching active positions:", error);
     }
 };
 
+// 3. Run the fetch function when the page loads
 onMounted(() => {
-    isLoaded.value = true;
+    isLoaded.value = true; // Added this so the animation triggers and the form becomes visible
     fetchActivePositions();
 });
 
@@ -530,7 +550,9 @@ onMounted(() => {
                                         required
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl custom-select"
                                     >
-                                        <option value="" disabled>Select Position</option>
+                                        <option value=" " disabled >Select Position</option>
+                                        <option value="Staff" >Staff</option>
+                                        <option value="Manager" >Manager</option>
                                         
                                         <option 
                                             v-for="pos in activePositions" 
@@ -582,9 +604,12 @@ onMounted(() => {
                                 <div>
                                     <InputLabel for="postal_zip_code" value="Postal/Zip Code"
                                         class="text-white/90 font-semibold" />
-                                    <TextInput id="postal_zip_code" type="text"
+                                    <TextInput  maxlength="4" id="postal_zip_code" type="text" 
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                        v-model="form.postal_zip_code" required placeholder="4107" />
+                                        v-model="form.postal_zip_code" required placeholder="4107"
+                                        @keypress="!/[0-9]/.test($event.key) && $event.preventDefault()"
+                                         @input="form.postal_zip_code = $event.target.value.replace(/[^0-9]/g, '') "   />
+
                                     <p v-if="inputWarnings.postal_zip_code"
                                         class="text-xs text-red-300 font-bold mt-1 ml-1 animate-pulse">{{
                                         inputWarnings.postal_zip_code }}</p>
@@ -601,8 +626,14 @@ onMounted(() => {
                                         class="text-white/90 font-semibold" />
                                     <TextInput id="date_of_birth" type="date"
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                        v-model="form.date_of_birth" />
+                                        v-model="form.date_of_birth" 
+                                        :class="{'border-red-500': form.date_of_birth && !isOldEnough(form.date_of_birth)}"  />
+                                         <p v-if="form.date_of_birth && !isOldEnough(form.date_of_birth)" class="text-[10px] text-red-500 font-bold mt-1 italic uppercase">
+                                       APPLICANT MUST BE 18+ YEARS OLD
+                                      </p>
+
                                 </div>
+
                                 <div>
                                     <InputLabel for="place_of_birth" value="Place of Birth"
                                         class="text-white/90 font-semibold" />
@@ -610,6 +641,7 @@ onMounted(() => {
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
                                         v-model="form.place_of_birth" placeholder="City, Province" />
                                 </div>
+
                                 <div>
                                     <InputLabel for="citizenship" value="Citizenship"
                                         class="text-white/90 font-semibold" />
@@ -620,26 +652,30 @@ onMounted(() => {
 
                                 <div>
                                     <InputLabel for="weight" value="Weight (kg)" class="text-white/90 font-semibold" />
-                                    <TextInput id="weight" type="number" step="0.1" min="0"
+                                    <TextInput id="weight" type="text" step="0.1"
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                        v-model="form.weight" placeholder="65.5" 
-                                        @keypress="blockNegative" />
+                                        v-model="form.weight" placeholder="65.5"
+                                       @keypress="(e) => {
+                                            if (!/[0-9.]/.test(e.key)) e.preventDefault();
+                                            if (e.key === '.' && form.weight.toString().includes('.')) e.preventDefault();
+                                            }"   />
                                 </div>
-                                
                                 <div>
                                     <InputLabel for="height" value="Height (cm)" class="text-white/90 font-semibold" />
-                                    <TextInput id="height" type="number" step="0.1" min="0"
+                                    <TextInput id="height" type="text" step="0.1"
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                        v-model="form.height" placeholder="170" 
-                                        @keypress="blockNegative" />
+                                        v-model="form.height" placeholder="170"
+                                           @keypress="(e) => {
+                                            if (!/[0-9.]/.test(e.key)) e.preventDefault();
+                                            if (e.key === '.' && form.height.toString().includes('.')) e.preventDefault();
+                                            }"   /> 
                                 </div>
-
                                 <div>
                                     <InputLabel for="civil_status" value="Civil Status"
                                         class="text-white/90 font-semibold" /><select id="civil_status"
                                         v-model="form.civil_status"
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl custom-select">
-                                        <option value="">Select</option>
+                                        <option value="" disabled>Select</option>
                                         <option value="Single">Single</option>
                                         <option value="Married">Married</option>
                                         <option value="Divorced">Divorced</option>
@@ -651,7 +687,7 @@ onMounted(() => {
                                     <InputLabel for="sex" value="Sex" class="text-white/90 font-semibold" /><select
                                         id="sex" v-model="form.sex"
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl custom-select">
-                                        <option value="">Select</option>
+                                        <option value="" disabled>Select</option>
                                         <option value="Male">Male</option>
                                         <option value="Female">Female</option>
                                     </select>
@@ -674,23 +710,29 @@ onMounted(() => {
                                     <div>
                                         <InputLabel for="sss_number" value="SSS Number"
                                             class="text-white/90 font-semibold" />
-                                        <TextInput id="sss_number" type="text"
+                                        <TextInput id="sss_number" type="text" maxlength="10"
                                             class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                            v-model="form.sss_number" placeholder="XX-XXXXXXX-X" />
+                                            v-model="form.sss_number" placeholder="XX-XXXXXXX-X"
+                                           @keypress="blockNonNumbers"
+                                           @input="form.sss_number = $event.target.value.replace(/\D/g, '')"   />
                                     </div>
                                     <div>
                                         <InputLabel for="philhealth_number" value="PhilHealth Number"
                                             class="text-white/90 font-semibold" />
-                                        <TextInput id="philhealth_number" type="text"
+                                        <TextInput id="philhealth_number" type="text" maxlength="12"
                                             class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                            v-model="form.philhealth_number" placeholder="XX-XXXXXXXXX-X" />
+                                            v-model="form.philhealth_number" placeholder="XX-XXXXXXXXX-X" 
+                                         @keypress="blockNonNumbers"
+                                         @input="form.philhealth_number = $event.target.value.replace(/\D/g, '')"/>
                                     </div>
                                     <div>
                                         <InputLabel for="pagibig_number" value="Pag-IBIG Number"
                                             class="text-white/90 font-semibold" />
-                                        <TextInput id="pagibig_number" type="text"
+                                        <TextInput id="pagibig_number" type="text" maxlength="12"
                                             class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                            v-model="form.pagibig_number" placeholder="XXXX-XXXX-XXXX" />
+                                            v-model="form.pagibig_number" placeholder="XXXX-XXXX-XXXX"
+                                             @keypress="blockNonNumbers"
+                                             @input="form.pagibig_number = $event.target.value.replace(/\D/g, '')"  />
                                     </div>
                                 </div>
                                 <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -864,9 +906,11 @@ onMounted(() => {
                                     <div>
                                         <InputLabel for="emergency_phone" value="Telephone Number"
                                             class="text-white/90 font-semibold" />
-                                        <TextInput id="emergency_phone" type="tel"
+                                        <TextInput id="emergency_phone" maxlength=11 type="text"
                                             class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl"
-                                            v-model="form.emergency_phone" placeholder="09123456789" />
+                                            v-model="form.emergency_phone" placeholder="09123456789"
+                                           @keypress="blockNonNumbers"
+                                           @input="form.emergency_phone = $event.target.value.replace(/\D/g, '')" />   
                                     </div>
                                     <div class="md:col-span-2">
                                         <InputLabel for="emergency_address" value="Address"
@@ -984,14 +1028,18 @@ onMounted(() => {
                                                 class="text-white/80 text-xs" />
                                             <TextInput :id="`emp_years_${idx}`" type="text"
                                                 class="mt-1 block w-full py-2 px-3 bg-white/15 border border-white/30 text-white rounded-xl"
-                                                v-model="rec.years" placeholder="e.g., 2 years" />
+                                                v-model="rec.years" placeholder="e.g., 2 years" 
+                                                @keypress="blockNonNumbers"
+                                               @input="emp_years = $event.target.value.replace(/\D/g, '')"  />
                                         </div>
                                         <div>
                                             <InputLabel :for="`emp_salary_${idx}`" value="Salary"
                                                 class="text-white/80 text-xs" />
                                             <TextInput :id="`emp_salary_${idx}`" type="text"
                                                 class="mt-1 block w-full py-2 px-3 bg-white/15 border border-white/30 text-white rounded-xl"
-                                                v-model="rec.salary" placeholder="Monthly" />
+                                                v-model="rec.salary" placeholder="Monthly" 
+                                                  @keypress="!/[0-9]/.test($event.key) && $event.preventDefault()"
+                                                @input=" emp_salary = $event.target.value.replace(/[^0-9]/g, '')"/>
                                         </div>
                                         <div>
                                             <InputLabel :for="`emp_position_${idx}`" value="Position"
@@ -1010,7 +1058,7 @@ onMounted(() => {
                                     </div>
                                 </div>
                             </div>
-
+                            
                             <div class="grid grid-cols-1 gap-6">
                                 <div>
                                     <InputLabel for="machine_operation" value="Any machine you can operate?"
@@ -1047,7 +1095,7 @@ onMounted(() => {
                                         class="text-white/90 font-semibold" /><select id="previous_employment_company"
                                         v-model="form.previous_employment_company"
                                         class="mt-1 block w-full py-3 px-4 bg-white/15 border border-white/30 text-white rounded-xl custom-select">
-                                        <option value="">Select</option>
+                                        <option value="" disabled>Select</option>
                                         <option value="yes">Yes</option>
                                         <option value="no">No</option>
                                     </select>
@@ -1153,3 +1201,6 @@ textarea {
     color: white;
 }
 </style>
+
+
+

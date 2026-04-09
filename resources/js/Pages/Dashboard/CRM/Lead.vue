@@ -86,7 +86,7 @@ const form = useForm({
     contact_person: '',
     email: '',
     phone: '',
-    interest_fabric: 'Cotton',
+    interest_fabric: '',
     estimated_value: '',
 });
 
@@ -129,7 +129,9 @@ const confirmMove = () => {
     }, {
         preserveScroll: true,
         onSuccess: () => {
+            triggerToast(`Lead moved to ${pendingMoveNextStage.value} successfully!`);
             showMoveConfirmModal.value = false;
+            
             currentLead.value = null;
             pendingMoveNextStage.value = null;
             router.reload({ only: ['leads'] });
@@ -167,6 +169,7 @@ const uploadFinalizeFile = () => {
     router.post(route('crm.lead.upload-file', currentLead.value.id), formData, {
         preserveScroll: true,
         onSuccess: () => {
+            triggerToast('Approval file uploaded successfully');
             finalizeFile.value = null;
             isUploading.value = false;
             // Optionally show a success message
@@ -187,6 +190,7 @@ const submitFinalize = () => {
         router.post(route('crm.lead.accept', currentLead.value.id), {}, {
             preserveScroll: true,
             onSuccess: () => {
+                triggerToast(`${currentLead.value.company_name} has been Accepted!`);
                 showFinalizeModal.value = false;
                 currentLead.value = null;
                 router.reload({ only: ['leads'] });
@@ -201,6 +205,8 @@ const submitFinalize = () => {
         rejectForm.post(route('crm.lead.reject', currentLead.value.id), {
             preserveScroll: true,
             onSuccess: () => {
+                triggerToast(`${currentLead.value.company_name} was rejected.`, 'error');
+           
                 showFinalizeModal.value = false;
                 currentLead.value = null;
                 rejectForm.reset();
@@ -275,6 +281,7 @@ const submitConversion = () => {
     conversionForm.post(route('crm.lead.convert'), {
         preserveScroll: true,
         onSuccess: () => {
+            triggerToast(`Client account created for ${conversionForm.company_name}!`);
             showClientConversionModal.value = false;
             conversionForm.reset();
             router.reload({ only: ['leads'] });
@@ -282,13 +289,36 @@ const submitConversion = () => {
     });
 };
 
+const showToast = ref(false);
+
+const triggerToast = () => {
+    showToast.value = true;
+    setTimeout(() => {
+        showToast.value = false;
+    }, 3000); // Closes after 3 seconds
+};
+
 const submit = () => {
     form.post(route('crm.lead.store'), {
         onSuccess: () => {
             showCreateModal.value = false;
             form.reset();
+            // 🟢 Trigger the notification
+            triggerToast();
         },
+        onError: (errors) => {
+            console.error(errors);
+        }
     });
+};
+
+const blockNonNumbers = (event) => {
+    const keysToAllow = ['Backspace', 'Tab', 'Enter', 'ArrowLeft', 'ArrowRight', 'Delete'];
+    if (keysToAllow.includes(event.key)) return;
+
+    if (!/[0-9]/.test(event.key)) {
+        event.preventDefault();
+    }
 };
 
 // ─────────────────────────────────────────────────
@@ -300,6 +330,16 @@ const formatCurrency = (value) => {
 
 const formatDateTime = (date) => {
     return new Date(date).toLocaleString();
+};
+
+const formatTIN = (e) => {
+    let value = e.target.value.replace(/\D/g, ''); // Remove non-numbers
+    value = value.substring(0, 12); // Limit to 12 digits
+    
+    const parts = value.match(/.{1,3}/g);
+    if (parts) {
+        conversionForm.tin_number = parts.join('-');
+    }
 };
 
 // Collapsible state for notes/interviews/files (but files now in modal)
@@ -504,7 +544,7 @@ const toggleInterviews = (leadId) => { showInterviews.value[leadId] = !showInter
         <!-- ========== MODALS ========== -->
         <!-- Move Confirmation Modal (for Inquiry/Negotiation) -->
         <div v-if="showMoveConfirmModal"
-            class="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+            class="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-black/60 ">
             <div class="bg-white dark:bg-zinc-900 w-full max-w-md rounded-2xl shadow-2xl overflow-hidden">
                 <div class="p-6 border-b border-gray-100 dark:border-zinc-800 flex justify-between items-center">
                     <h3 class="text-lg font-black text-gray-900 dark:text-white">Confirm Stage Change</h3>
@@ -535,7 +575,7 @@ const toggleInterviews = (leadId) => { showInterviews.value[leadId] = !showInter
 
         <!-- Note Modal (unchanged) -->
         <div v-if="showNoteModal"
-            class="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+            class="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/60">
             <div class="bg-white dark:bg-zinc-900 w-full max-w-md rounded-[2rem] shadow-2xl overflow-hidden">
                 <div class="p-6 border-b border-gray-100 flex justify-between items-center">
                     <h3 class="text-sm font-black uppercase">Add Note</h3>
@@ -556,7 +596,7 @@ const toggleInterviews = (leadId) => { showInterviews.value[leadId] = !showInter
 
         <!-- Interview Modal (unchanged) -->
         <div v-if="showInterviewModal"
-            class="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+            class="fixed inset-0 z-[130] flex items-center justify-center p-4 bg-black/60 ">
             <div class="bg-white dark:bg-zinc-900 w-full max-w-md rounded-[2rem] shadow-2xl overflow-hidden">
                 <div class="p-6 border-b border-gray-100 flex justify-between items-center">
                     <h3 class="text-sm font-black uppercase">Schedule Interview</h3>
@@ -581,7 +621,7 @@ const toggleInterviews = (leadId) => { showInterviews.value[leadId] = !showInter
 
         <!-- Finalize Modal (for Approval Sent) -->
         <div v-if="showFinalizeModal"
-            class="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md">
+            class="fixed inset-0 z-[140] flex items-center justify-center p-4 bg-black/60 ">
             <div class="bg-white dark:bg-zinc-900 w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden">
                 <div class="p-6 border-b border-gray-100 dark:border-zinc-800 flex justify-between items-center">
                     <h3 class="text-lg font-black text-gray-900 dark:text-white">Finalize Lead</h3>
@@ -670,18 +710,26 @@ const toggleInterviews = (leadId) => { showInterviews.value[leadId] = !showInter
                             <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Business Type</label>
                             <select v-model="conversionForm.business_type"
                                 class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-[10px] font-black uppercase p-4">
+                                 <option value="" disabled> Select Business Type</option>
                                 <option value="wholesaler">Wholesaler</option>
                                 <option value="retailer">Retailer</option>
                                 <option value="manufacturer">Manufacturer</option>
                             </select>
                         </div>
-                        <div class="space-y-1">
-                            <label class="text-[9px] font-black text-gray-400 uppercase ml-2">TIN Number</label>
-                            <input v-model="conversionForm.tin_number" placeholder="000-000-000" type="text"
-                                class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-[10px] font-black p-4"
-                                required />
-                        </div>
-                    </div>
+                       <div class="space-y-1">
+                <label class="text-[9px] font-black text-gray-400 uppercase ml-2">TIN Number</label>
+                <input 
+                    v-model="conversionForm.tin_number" 
+                    @input="formatTIN"
+                    @keydown="blockNonNumbers"
+                    placeholder="000-000-000-000" 
+                    type="text"
+                    maxlength="12"
+                    class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-[10px] font-black p-4"
+                    required 
+                />
+            </div>
+                </div>
                     <div class="space-y-1">
                         <label class="text-[9px] font-black text-gray-400 uppercase ml-2">Official Company
                             Address</label>
@@ -711,28 +759,40 @@ const toggleInterviews = (leadId) => { showInterviews.value[leadId] = !showInter
                         <X class="w-6 h-6 text-gray-400" />
                     </button>
                 </div>
+                <div v-if="form.recentlySuccessful" class="mb-4 p-3 bg-green-50 border border-green-200 rounded-xl text-center">
+            <p class="text-green-600 text-xs font-bold uppercase">
+                ✔ Deal Created Successfully
+            </p>
+        </div>
                 <form @submit.prevent="submit" class="p-8 space-y-5">
                     <div class="space-y-4">
                         <input v-model="form.company_name" placeholder="COMPANY NAME" type="text"
-                            class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-xs font-black uppercase p-4"
+                            class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-xs font-black  p-4"
                             required />
                         <input v-model="form.contact_person" placeholder="CONTACT PERSON" type="text"
-                            class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-xs font-black uppercase p-4"
+                            class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-xs font-black  p-4"
                             required />
                         <div class="grid grid-cols-2 gap-4">
                             <input v-model="form.email" placeholder="EMAIL" type="email"
-                                class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-[10px] font-black uppercase p-4"
+                                class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-[10px] font-black  p-4"
                                 required />
-                            <input v-model="form.phone" placeholder="PHONE" type="text"
-                                class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-[10px] font-black uppercase p-4"
-                                required />
+                            <input v-model="form.phone" placeholder="PHONE" type="text" maxlength="12"
+                                class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-[10px] font-black  p-4"
+                                required 
+                                @keypress="blockNonNumbers"
+                                @input="form.phone = $event.target.value.replace(/\D/g, '')"
+                            />
                         </div>
                         <div class="grid grid-cols-2 gap-4">
-                            <input v-model="form.estimated_value" placeholder="VALUE (₱)" type="number"
+                            <input v-model="form.estimated_value" placeholder="VALUE (₱)" type="text"
                                 class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-xs font-black uppercase p-4"
-                                required />
+                                required 
+                                 @keypress="blockNonNumbers"
+                                @input="form.estimated_value = $event.target.value.replace(/\D/g, '')"/>
+
                             <select v-model="form.interest_fabric"
                                 class="w-full bg-gray-50 dark:bg-zinc-800 border-none rounded-xl text-xs font-black uppercase p-4">
+                             <option value=" " disabled >Select items </option>
                                 <option>Cotton</option>
                                 <option>Wool</option>
                                 <option>Nylon</option>
@@ -748,6 +808,67 @@ const toggleInterviews = (leadId) => { showInterviews.value[leadId] = !showInter
                 </form>
             </div>
         </div>
+        <transition
+            enter-active-class="transform ease-out duration-300 transition"
+            enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
+            enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
+            leave-active-class="transition ease-in duration-100"
+            leave-from-class="opacity-100"
+            leave-to-class="opacity-0"
+        >
+            <div v-if="showToast" class="fixed bottom-10 right-10 z-[200]">
+                <div class="bg-zinc-900 dark:bg-white text-white dark:text-zinc-900 px-6 py-4 rounded-2xl shadow-2xl flex items-center gap-4 border border-zinc-800 dark:border-gray-200">
+                    <div class="bg-emerald-500 p-1.5 rounded-full">
+                        <Check class="h-4 w-4 text-white" />
+                    </div>
+                    <div class="flex flex-col">
+                        <span class="text-xs font-black uppercase tracking-widest">Action Successful</span>
+                        <span class="text-[10px] opacity-70 font-medium">New Textile Deal has been initiated.</span>
+                    </div>
+                    <button @click="showToast = false" class="ml-4 opacity-50 hover:opacity-100">
+                        <X class="w-4 h-4" />
+                    </button>
+                </div>
+            </div>
+        </transition>
+        <Transition
+    enter-active-class="transform ease-out duration-300 transition"
+    enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
+    enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
+    leave-active-class="transition ease-in duration-100"
+    leave-from-class="opacity-100"
+    leave-to-class="opacity-0"
+>
+    <div v-if="showToast" 
+         class="fixed bottom-10 right-10 z-[200] flex items-center gap-3 bg-emerald-600 text-white px-6 py-4 rounded-2xl shadow-2xl border border-emerald-500/50">
+        <CheckCircle2 class="w-5 h-5 text-emerald-100" />
+        <span class="text-sm font-black uppercase tracking-wider">{{ toastMessage }}</span>
+        <button @click="showToast = false" class="ml-4 hover:opacity-70 transition">
+             
+        </button>
+    </div>
+</Transition>
+<Transition
+    enter-active-class="transform ease-out duration-300 transition"
+    enter-from-class="translate-y-2 opacity-0 sm:translate-y-0 sm:translate-x-2"
+    enter-to-class="translate-y-0 opacity-100 sm:translate-x-0"
+    leave-active-class="transition ease-in duration-100"
+    leave-from-class="opacity-100"
+    leave-to-class="opacity-0"
+>
+    <div v-if="showToast" 
+         class="fixed bottom-10 right-10 z-[300] flex items-center gap-3 bg-zinc-900 text-white px-6 py-4 rounded-2xl shadow-2xl border transition-colors duration-300"
+         :class="toastType === 'error' ? 'border-red-500/50' : 'border-emerald-500/50'">
+        
+        <div class="rounded-full p-1 transition-colors duration-300"
+             :class="toastType === 'error' ? 'bg-red-500' : 'bg-emerald-500'">
+            <component :is="toastType === 'error' ? XCircle : Check" class="w-4 h-4 text-white" />
+        </div>
+
+        <p class="text-sm font-bold">{{ toastMessage }}</p>
+    </div>
+</Transition>
+
     </AuthenticatedLayout>
 </template>
 

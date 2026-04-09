@@ -154,4 +154,24 @@ class EcoInquiryController extends Controller
 
         return back();
     }
+
+    public function setMeeting(Request $request, $inquiry)
+{
+    $request->validate([
+        'meeting_date' => 'required|date',
+        'meeting_time' => 'required',
+        'meeting_notes' => 'nullable|string',
+    ]);
+
+    $inquiryRecord = \App\Models\Inquiry::findOrFail($inquiry);
+
+    $inquiryRecord->update([
+        'meeting_date'  => $request->meeting_date,
+        'meeting_time'  => $request->meeting_time,
+        'meeting_notes' => $request->meeting_notes,
+        'status'        => 'Meeting Scheduled',
+    ]);
+
+    return back()->with('message', 'Meeting scheduled successfully.');
+}
 }

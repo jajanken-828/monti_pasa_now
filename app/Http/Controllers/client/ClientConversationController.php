@@ -24,7 +24,7 @@ class ClientConversationController extends Controller
             ->latest()
             ->get();
 
-        return Inertia::render('CLIENT/ConversationList', ['inquiries' => $inquiries]);
+        return Inertia::render('Client/ConversationList', ['inquiries' => $inquiries]);
     }
 
     /**

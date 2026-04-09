@@ -43,7 +43,7 @@ class MaterialController extends Controller
                 'name' => $material->name,
                 'category' => $material->category,
                 'unit' => $material->unit,
-                'reorder_point' => $material->reorder_point,
+                'reorder_point' => (float) $material->reorder_point,
                 'unit_cost' => (float) $material->unit_cost,
                 'total_stock' => (float) $totalStock,
                 'status' => $status,

@@ -48,12 +48,17 @@ class CheckerController extends Controller
 
     /**
      * Request procurement for a specific material.
+     * Now accepts quantity, urgency, and notes from the frontend.
      */
-    public function requestProcurement(Material $material)
+    public function requestProcurement(Request $request, Material $material)
     {
-        $currentStock = WarehouseStockItem::where('material_id', $material->id)->sum('quantity');
-        $requiredQty = max($material->reorder_point - $currentStock, 1);
+        $validated = $request->validate([
+            'required_qty' => 'required|numeric|min:0.01',
+            'urgency' => 'required|in:High,Medium,Low',
+            'notes' => 'nullable|string|max:1000',
+        ]);
 
+        $currentStock = WarehouseStockItem::where('material_id', $material->id)->sum('quantity');
         $reqNumber = 'MR-' . date('Ymd') . '-' . rand(1000, 9999);
 
         MaterialRequest::create([
@@ -64,8 +69,9 @@ class CheckerController extends Controller
             'unit' => $material->unit,
             'current_stock' => $currentStock,
             'reorder_point' => $material->reorder_point,
-            'required_qty' => $requiredQty,
-            'urgency' => 'Medium',
+            'required_qty' => $validated['required_qty'],
+            'urgency' => $validated['urgency'],
+            'notes' => $validated['notes'] ?? null,
             'requested_by' => auth()->user()->name,
             'requested_at' => now(),
             'status' => 'pending',

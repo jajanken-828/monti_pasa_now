@@ -36,7 +36,6 @@ class PurchaseOrder extends Model
 
     /**
      * Relationship: The items within this purchase order.
-     * Ensure this links to your PurchaseOrderItem model (App\Models\PurchaseOrderItem or App\Models\eco\PurchaseOrderItem)
      */
     public function items(): HasMany
     {
@@ -53,12 +52,20 @@ class PurchaseOrder extends Model
 
     /**
      * Relationship: The queue entry for dispatching to SCM/Order Management.
+     * Used by the manufacturing module to track production stage.
      */
-   public function orderQueue(): HasOne
-{
-    // Make sure this says 'orderQueue' and NOT 'queue'
-    return $this->hasOne(OrderQueue::class, 'purchase_order_id');
-}
+    public function queue(): HasOne
+    {
+        return $this->hasOne(OrderQueue::class, 'purchase_order_id');
+    }
+
+    /**
+     * Alias for queue() – kept for backward compatibility.
+     */
+    public function orderQueue(): HasOne
+    {
+        return $this->queue();
+    }
 
     /**
      * Relationship: Link to Job Orders if applicable.

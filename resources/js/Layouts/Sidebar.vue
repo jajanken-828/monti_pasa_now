@@ -519,7 +519,6 @@ const navItems = computed(() => {
     const getFilteredWarehouseChildren = () => {
         const all = [
             { label: 'All Warehouses', href: route('warehouse.index'), icon: Warehouse, permKey: 'view' },
-            { label: 'Monitor', href: route('warehouse.index'), icon: Eye, permKey: 'monitor' },
             { label: 'Receiving', href: route('warehouse.receiving'), icon: Truck, permKey: 'receiving' },
             { label: 'Packages', href: route('warehouse.packages'), icon: Package, permKey: 'packages' },
             { label: 'Rejects', href: route('warehouse.rejects'), icon: XCircle, permKey: 'rejects' },

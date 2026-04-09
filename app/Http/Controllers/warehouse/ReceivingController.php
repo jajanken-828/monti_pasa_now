@@ -18,11 +18,18 @@ class ReceivingController extends Controller
     {
         $user = auth()->user();
         $warehouses = $user->role === 'CEO' ? Warehouse::all() : Warehouse::where('supervisor_id', $user->id)->get();
-        $receivings = WarehouseReceiving::with('warehouse', 'items.material')
+        
+        $receivings = WarehouseReceiving::with(['warehouse', 'items.material'])
             ->whereIn('warehouse_id', $warehouses->pluck('id'))
-            ->orderByDesc('received_at')->get();
-        $pendingPOs = ScmPurchaseOrder::where('status', 'shipping')->get();
+            ->orderByDesc('received_at')
+            ->get();
+
+        $pendingPOs = ScmPurchaseOrder::with(['items.material'])
+            ->where('status', 'shipping')
+            ->get();
+
         $materials = Material::all();
+
         return Inertia::render('Dashboard/Warehouse/Receiving', [
             'receivings' => $receivings,
             'pendingPOs' => $pendingPOs,
@@ -73,7 +80,6 @@ class ReceivingController extends Controller
             ]);
 
             if ($received > 0) {
-                // Generate control number
                 $control = 'MAT-'.date('Y-m-d').'-'.str_pad(rand(1,9999),4,'0',STR_PAD_LEFT);
                 $material = Material::find($item['material_id']);
                 WarehouseStockItem::create([
@@ -92,6 +98,14 @@ class ReceivingController extends Controller
         }
 
         $receiving->update(['status' => 'completed']);
+
+        if ($data['po_id']) {
+            $po = ScmPurchaseOrder::find($data['po_id']);
+            if ($po && $po->status === 'shipping') {
+                $po->update(['status' => 'delivered']);
+            }
+        }
+
         return redirect()->back()->with('success', 'Delivery received and stock added.');
     }
 }

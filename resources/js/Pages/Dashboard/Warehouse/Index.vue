@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { Head, router, Link } from '@inertiajs/vue3';  // <-- added Link for navigation
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import {
     Warehouse,
@@ -15,6 +15,7 @@ import {
     AlertCircle,
     Search,
     ChevronDown,
+    Eye,  // <-- added for monitor button
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -24,7 +25,7 @@ const props = defineProps({
     },
     users: {
         type: Array,
-        default: () => [], // List of users with position supervisor/manager
+        default: () => [], // List of users eligible to be warehouse supervisors
     },
     auth: Object,
 });
@@ -43,12 +44,11 @@ const editingWarehouse = ref(null);
 const searchQuery = ref('');
 const processing = ref(false);
 
-// Form data
+// Form data - only supervisor_id, manager removed
 const form = ref({
     name: '',
     location: '',
     supervisor_id: '',
-    manager_id: '',
 });
 
 // Filtered warehouses based on search
@@ -67,7 +67,6 @@ const resetForm = () => {
         name: '',
         location: '',
         supervisor_id: '',
-        manager_id: '',
     };
 };
 
@@ -84,7 +83,6 @@ const openEditModal = (warehouse) => {
         name: warehouse.name,
         location: warehouse.location,
         supervisor_id: warehouse.supervisor_id || '',
-        manager_id: warehouse.manager_id || '',
     };
     showEditModal.value = true;
 };
@@ -126,7 +124,7 @@ const deleteWarehouse = (id) => {
     });
 };
 
-// Helper to get user name by id
+// Helper to get user name by id (only for supervisor)
 const getUserName = (id) => {
     const user = props.users.find(u => u.id === id);
     return user ? user.name : '—';
@@ -158,7 +156,7 @@ const getColorClass = (color) => {
                             Warehouse Management
                         </h1>
                         <p class="text-slate-500 text-sm mt-0.5">
-                            Manage warehouse locations, supervisors, and managers.
+                            Manage warehouse locations and supervisors.
                         </p>
                     </div>
                     <button
@@ -202,21 +200,30 @@ const getColorClass = (color) => {
                                 <div :class="['w-2 h-2 rounded-full', wh.color === 'blue' ? 'bg-blue-500' : wh.color === 'emerald' ? 'bg-emerald-500' : wh.color === 'amber' ? 'bg-amber-500' : 'bg-slate-400']" />
                                 <h3 class="font-black text-slate-800 dark:text-white text-lg">{{ wh.name }}</h3>
                             </div>
-                            <div v-if="canManage" class="flex gap-1">
-                                <button
-                                    @click="openEditModal(wh)"
-                                    class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition"
-                                    title="Edit"
-                                >
-                                    <Pencil class="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                    @click="deleteWarehouse(wh.id)"
-                                    class="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition"
-                                    title="Delete"
-                                >
-                                    <Trash2 class="w-3.5 h-3.5" />
-                                </button>
+                            <div class="flex gap-1">
+                                <!-- Monitor button (visible to anyone who can view the warehouse) -->
+                                <Link :href="route('warehouse.monitor', wh.id)" preserve-scroll
+                                    class="p-1.5 rounded-lg text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition"
+                                    title="Monitor Layout">
+                                    <Eye class="w-3.5 h-3.5" />
+                                </Link>
+                                <!-- Edit/Delete buttons (only for managers) -->
+                                <template v-if="canManage">
+                                    <button
+                                        @click="openEditModal(wh)"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/20 transition"
+                                        title="Edit"
+                                    >
+                                        <Pencil class="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                        @click="deleteWarehouse(wh.id)"
+                                        class="p-1.5 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20 transition"
+                                        title="Delete"
+                                    >
+                                        <Trash2 class="w-3.5 h-3.5" />
+                                    </button>
+                                </template>
                             </div>
                         </div>
 
@@ -228,10 +235,6 @@ const getColorClass = (color) => {
                             <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
                                 <User class="w-3.5 h-3.5 text-slate-400" />
                                 <span>Supervisor: {{ wh.supervisor ? wh.supervisor.name : getUserName(wh.supervisor_id) || '—' }}</span>
-                            </div>
-                            <div class="flex items-center gap-2 text-slate-600 dark:text-slate-300">
-                                <Building2 class="w-3.5 h-3.5 text-slate-400" />
-                                <span>Manager: {{ wh.manager ? wh.manager.name : getUserName(wh.manager_id) || '—' }}</span>
                             </div>
                         </div>
 
@@ -265,18 +268,14 @@ const getColorClass = (color) => {
                         </div>
                         <div>
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Supervisor</label>
-                            <select v-model="form.supervisor_id" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                                <option value="">— Select Supervisor —</option>
-                                <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }} ({{ user.position }})</option>
-                            </select>
-                            <ChevronDown class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-                        </div>
-                        <div>
-                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Manager</label>
-                            <select v-model="form.manager_id" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                                <option value="">— Select Manager —</option>
-                                <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }} ({{ user.position }})</option>
-                            </select>
+                            <div class="relative">
+                                <select v-model="form.supervisor_id" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                                    <option value="">— Select Supervisor —</option>
+                                    <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }} ({{ user.position }})</option>
+                                </select>
+                                <ChevronDown class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                            </div>
+                            <p class="text-xs text-slate-400 mt-1">Only users with Warehouse module access are listed.</p>
                         </div>
                     </div>
                     <div class="mt-6 flex gap-3">
@@ -308,17 +307,13 @@ const getColorClass = (color) => {
                         </div>
                         <div>
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Supervisor</label>
-                            <select v-model="form.supervisor_id" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                                <option value="">— Select Supervisor —</option>
-                                <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }} ({{ user.position }})</option>
-                            </select>
-                        </div>
-                        <div>
-                            <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Manager</label>
-                            <select v-model="form.manager_id" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20">
-                                <option value="">— Select Manager —</option>
-                                <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }} ({{ user.position }})</option>
-                            </select>
+                            <div class="relative">
+                                <select v-model="form.supervisor_id" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20">
+                                    <option value="">— Select Supervisor —</option>
+                                    <option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }} ({{ user.position }})</option>
+                                </select>
+                                <ChevronDown class="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
+                            </div>
                         </div>
                     </div>
                     <div class="mt-6 flex gap-3">

@@ -12,18 +12,12 @@ use Inertia\Inertia;
 
 class SupplierDashboardController extends Controller
 {
-    /**
-     * Display the supplier dashboard (RFQs).
-     */
     public function index()
     {
         $supplier = auth('supplier')->user();
         $supplierId = $supplier->id;
 
-        // Bulletproof query: Fetch all RFQs and filter them to ensure cross-database compatibility
-        // (Bypasses MySQL JSON column strictness issues)
         $allRfqs = RequestForQuotation::with(['responses' => function ($q) use ($supplierId) {
-            // Only load the response made by THIS supplier
             $q->where('supplier_id', $supplierId);
         }])
             ->orderBy('created_at', 'desc')
@@ -31,11 +25,7 @@ class SupplierDashboardController extends Controller
 
         $rfqs = $allRfqs->filter(function ($rfq) use ($supplierId) {
             $ids = is_string($rfq->supplier_ids) ? json_decode($rfq->supplier_ids, true) : $rfq->supplier_ids;
-            if (! is_array($ids)) {
-                return false;
-            }
-
-            // Check if supplier is in the array (supports both int and string types)
+            if (! is_array($ids)) return false;
             return in_array($supplierId, $ids) || in_array((string) $supplierId, $ids);
         })->values()->map(fn ($rfq) => [
             'id' => $rfq->id,
@@ -49,13 +39,13 @@ class SupplierDashboardController extends Controller
             'payment_terms' => $rfq->payment_terms,
             'notes' => $rfq->notes,
             'status' => $rfq->status,
-            'my_response' => $rfq->responses->first(), // Check if they already replied
+            'my_response' => $rfq->responses->first(),
         ]);
 
         return Inertia::render('SUPPLIER/supplierDashboard', [
             'auth' => [
                 'user' => $supplier,
-                'supplier' => $supplier, // CRITICAL: This allows Sidebar.vue to identify the user
+                'supplier' => $supplier,
             ],
             'stats' => [
                 'activeRFQs' => $rfqs->where('deadline', '>=', now()->toDateString())->count(),
@@ -66,9 +56,6 @@ class SupplierDashboardController extends Controller
         ]);
     }
 
-    /**
-     * Handle the quotation submission from the supplier
-     */
     public function submitQuotation(Request $request, $rfqId)
     {
         $supplier = auth('supplier')->user();
@@ -99,21 +86,16 @@ class SupplierDashboardController extends Controller
             'submitted_at' => now(),
         ]);
 
-        // Update main RFQ status so SCM knows responses are coming in
         $existingResponses = RfqResponse::where('rfq_id', $rfq->id)->count();
         $rfq->update(['status' => $existingResponses >= 1 ? 'responded' : 'partial_response']);
 
         return redirect()->back()->with('success', 'Quotation submitted successfully!');
     }
 
-    /**
-     * Display Purchase Orders assigned to the supplier
-     */
     public function purchaseOrders()
     {
         $supplier = auth('supplier')->user();
 
-        // Fetch POs assigned to this supplier, excluding drafts that haven't been sent by SCM yet
         $orders = ScmPurchaseOrder::where('supplier_id', $supplier->id)
             ->where('status', '!=', 'draft')
             ->with(['items', 'invoices.payments'])
@@ -130,12 +112,12 @@ class SupplierDashboardController extends Controller
     }
 
     /**
-     * Update the status of a Purchase Order (Production, Delivery, etc.)
+     * Supplier can only update to 'production' or 'shipping'
      */
     public function updateOrderStatus(Request $request, $id)
     {
         $validated = $request->validate([
-            'status' => 'required|in:production,shipping,delivered',
+            'status' => 'required|in:production,shipping',
         ]);
 
         $po = ScmPurchaseOrder::where('supplier_id', auth('supplier')->id())->findOrFail($id);
@@ -144,9 +126,6 @@ class SupplierDashboardController extends Controller
         return redirect()->back()->with('success', 'Order status updated to '.$validated['status']);
     }
 
-    /**
-     * Generate an invoice for Monti Textile
-     */
     public function createInvoice(Request $request, $id)
     {
         $validated = $request->validate([
@@ -167,7 +146,6 @@ class SupplierDashboardController extends Controller
             'invoice_date' => $validated['invoice_date'],
             'due_date' => $validated['due_date'],
             'amount' => $validated['amount'],
-            // Fetch terms from the accepted RFQ response if possible, or fallback to standard
             'payment_terms' => 'Standard',
             'status' => 'unpaid',
             'received_at' => now(),

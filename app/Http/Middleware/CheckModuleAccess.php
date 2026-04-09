@@ -11,14 +11,21 @@ class CheckModuleAccess
 {
     public function handle(Request $request, Closure $next, string $module): Response
     {
+        // ─── DEV BYPASS ──────────────────────────────────────────────────────────
+        // Remove or comment this out before deploying to production.
+        if (app()->environment('local')) {
+            return $next($request);
+        }
+        // ─────────────────────────────────────────────────────────────────────────
+
         $user = Auth::user();
 
         if (!$user) {
             abort(403, 'Unauthorized');
         }
 
-        // CEO has access to everything
-        if ($user->role === 'CEO') {
+        // CEO and Admin have access to everything
+        if (in_array($user->role, ['CEO', 'admin'])) {
             return $next($request);
         }
 
@@ -42,6 +49,12 @@ class CheckModuleAccess
 
         // Regular manager: role must match module name
         if ($user->role === $module && $user->position === 'manager') {
+            return $next($request);
+        }
+
+        // Staff: role must match module name and position must be staff
+        // e.g. a CRM staff member has role = 'CRM' and position = 'staff'
+        if ($user->role === $module && $user->position === 'staff') {
             return $next($request);
         }
 

@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { Head, router, useForm } from '@inertiajs/vue3';
 import AuthenticatedLayout from '@/Layouts/AuthenticatedLayout.vue';
 import {
@@ -16,7 +16,7 @@ import {
     ArrowRight,
     Send,
     MapPin,
-    Shelf,
+    LayoutList,
     AlertCircle,
 } from 'lucide-vue-next';
 
@@ -31,48 +31,73 @@ const props = defineProps({
 const editMode = ref(false);
 const rows = ref(3);
 const cols = ref(3);
-const sectionsList = ref(props.sections ? [...props.sections] : []);
-const selectedSection = ref(null);
-const newSectionName = ref('');
+const sectionsList = ref([]);
+const shelvesList = ref({});
+
+// Modal states
 const showSectionModal = ref(false);
 const showShelfModal = ref(false);
 const editingSection = ref(null);
 const editingShelfSection = ref(null);
+const newSectionName = ref('');
 const newShelfNumber = ref('');
-const shelvesList = ref({}); // key: sectionId, value: array of shelf objects
+const selectedCell = ref(null);
 
-// Initialize shelves from sections data
-onMounted(() => {
-    if (props.sections) {
-        props.sections.forEach(section => {
-            shelvesList.value[section.id] = section.shelves || [];
+// Use material modal
+const showUseModal = ref(false);
+const selectedStockItem = ref(null);
+const materialForm = useForm({
+    quantity: 0,
+    manufacturing_department: '',
+});
+
+// Error handling
+const errorMessage = ref(null);
+
+// Initialize data from props
+const initData = () => {
+    if (props.sections && props.sections.length) {
+        sectionsList.value = JSON.parse(JSON.stringify(props.sections));
+        const shelves = {};
+        sectionsList.value.forEach(section => {
+            shelves[section.id] = section.shelves || [];
         });
+        shelvesList.value = shelves;
+    } else {
+        sectionsList.value = [];
+        shelvesList.value = {};
     }
+};
+
+onMounted(() => {
+    initData();
 });
 
-// Grid template
-const gridTemplate = computed(() => {
-    return {
-        gridTemplateRows: `repeat(${rows.value}, minmax(100px, auto))`,
-        gridTemplateColumns: `repeat(${cols.value}, minmax(120px, 1fr))`,
-    };
-});
+watch(() => props.sections, () => {
+    initData();
+}, { deep: true });
 
-// Generate grid cells
+// Grid dimensions
+const gridTemplate = computed(() => ({
+    gridTemplateRows: `repeat(${rows.value}, minmax(120px, auto))`,
+    gridTemplateColumns: `repeat(${cols.value}, minmax(140px, 1fr))`,
+}));
+
 const gridCells = computed(() => {
     const cells = [];
     for (let r = 0; r < rows.value; r++) {
         for (let c = 0; c < cols.value; c++) {
-            const existing = sectionsList.value.find(s => s.grid_row === r && s.grid_col === c);
-            cells.push({ row: r, col: c, section: existing || null });
+            const section = sectionsList.value.find(s => s.grid_row === r && s.grid_col === c);
+            cells.push({ row: r, col: c, section: section || null });
         }
     }
     return cells;
 });
 
-// Add/Edit Section Modal
+// ─── Section Management ────────────────────────────────────────────────
 const openAddSectionModal = (row, col) => {
-    selectedSection.value = { row, col, section: null };
+    selectedCell.value = { row, col };
+    editingSection.value = null;
     newSectionName.value = '';
     showSectionModal.value = true;
 };
@@ -80,32 +105,35 @@ const openAddSectionModal = (row, col) => {
 const openEditSectionModal = (section) => {
     editingSection.value = section;
     newSectionName.value = section.name;
+    selectedCell.value = null;
     showSectionModal.value = true;
 };
 
 const saveSection = () => {
     if (!newSectionName.value.trim()) return;
+
     if (editingSection.value) {
-        // Update existing
-        const idx = sectionsList.value.findIndex(s => s.id === editingSection.value.id);
-        if (idx !== -1) sectionsList.value[idx].name = newSectionName.value;
-        editingSection.value = null;
-    } else if (selectedSection.value) {
-        // Create new
+        const index = sectionsList.value.findIndex(s => s.id === editingSection.value.id);
+        if (index !== -1) {
+            sectionsList.value[index].name = newSectionName.value;
+        }
+    } else if (selectedCell.value) {
         const newId = Date.now();
-        sectionsList.value.push({
+        const newSection = {
             id: newId,
             name: newSectionName.value,
-            grid_row: selectedSection.value.row,
-            grid_col: selectedSection.value.col,
+            grid_row: selectedCell.value.row,
+            grid_col: selectedCell.value.col,
             capacity: null,
             shelves: [],
-        });
+        };
+        sectionsList.value.push(newSection);
         shelvesList.value[newId] = [];
-        selectedSection.value = null;
     }
     showSectionModal.value = false;
     newSectionName.value = '';
+    selectedCell.value = null;
+    editingSection.value = null;
 };
 
 const deleteSection = (sectionId) => {
@@ -114,9 +142,10 @@ const deleteSection = (sectionId) => {
     delete shelvesList.value[sectionId];
 };
 
-// Manage Shelves
+// ─── Shelf Management ──────────────────────────────────────────────────
 const openManageShelves = (section) => {
     editingShelfSection.value = section;
+    newShelfNumber.value = '';
     showShelfModal.value = true;
 };
 
@@ -124,17 +153,25 @@ const addShelf = () => {
     if (!newShelfNumber.value.trim()) return;
     const newShelf = {
         id: Date.now(),
-        shelf_number: newShelfNumber.value,
+        shelf_number: newShelfNumber.value.trim(),
+        stock_items: [],
     };
-    if (!shelvesList.value[editingShelfSection.value.id]) {
-        shelvesList.value[editingShelfSection.value.id] = [];
+    const sectionId = editingShelfSection.value.id;
+    if (!shelvesList.value[sectionId]) {
+        shelvesList.value[sectionId] = [];
     }
-    shelvesList.value[editingShelfSection.value.id].push(newShelf);
+    shelvesList.value[sectionId].push(newShelf);
+    const section = sectionsList.value.find(s => s.id === sectionId);
+    if (section) {
+        section.shelves = shelvesList.value[sectionId];
+    }
     newShelfNumber.value = '';
 };
 
 const removeShelf = (sectionId, shelfId) => {
     shelvesList.value[sectionId] = shelvesList.value[sectionId].filter(s => s.id !== shelfId);
+    const section = sectionsList.value.find(s => s.id === sectionId);
+    if (section) section.shelves = shelvesList.value[sectionId];
 };
 
 const closeShelfModal = () => {
@@ -143,13 +180,14 @@ const closeShelfModal = () => {
     newShelfNumber.value = '';
 };
 
-// Save layout to backend
+// ─── Save Layout to Backend ───────────────────────────────────────────
 const saveLayout = () => {
+    errorMessage.value = null;
+    
     const payload = {
         grid_rows: rows.value,
         grid_cols: cols.value,
         sections: sectionsList.value.map(s => ({
-            id: s.id,
             name: s.name,
             row: s.grid_row,
             col: s.grid_col,
@@ -157,10 +195,23 @@ const saveLayout = () => {
             shelves: shelvesList.value[s.id]?.map(sh => sh.shelf_number) || [],
         })),
     };
+
     router.post(route('warehouse.monitor.layout', props.warehouse.id), payload, {
         preserveScroll: true,
         onSuccess: () => {
             editMode.value = false;
+            router.reload({ only: ['sections', 'unassignedStock'] });
+        },
+        onError: (errors) => {
+            console.error('Save layout error:', errors);
+            if (errors.error) {
+                errorMessage.value = errors.error;
+            } else if (errors.message) {
+                errorMessage.value = errors.message;
+            } else {
+                errorMessage.value = 'Failed to save layout. Please check the console for details.';
+            }
+            setTimeout(() => { errorMessage.value = null; }, 5000);
         },
     });
 };
@@ -176,14 +227,13 @@ const onDrop = (event, shelfId) => {
     const rawData = event.dataTransfer.getData('text/plain');
     if (!rawData) return;
     const stockItem = JSON.parse(rawData);
-    // Assign stock item to this shelf
     router.post(route('warehouse.monitor.assign'), {
         stock_item_id: stockItem.id,
         shelf_id: shelfId,
     }, {
         preserveScroll: true,
         onSuccess: () => {
-            // Refresh page or update local state (we'll rely on Inertia reload)
+            router.reload({ only: ['sections', 'unassignedStock'] });
         },
     });
 };
@@ -192,51 +242,33 @@ const allowDrop = (event) => {
     event.preventDefault();
 };
 
-// ─── Use Material Modal ────────────────────────────────────────────────
-const showUseModal = ref(false);
-const selectedStockItem = ref(null);
-const useForm = useForm({
-    quantity: 0,
-    manufacturing_department: '',
-});
-
+// ─── Use Material ─────────────────────────────────────────────────────
 const openUseModal = (stockItem) => {
     selectedStockItem.value = stockItem;
-    useForm.quantity = stockItem.quantity;
-    useForm.manufacturing_department = '';
+    materialForm.quantity = stockItem.quantity;
+    materialForm.manufacturing_department = '';
     showUseModal.value = true;
 };
 
 const submitUse = () => {
-    if (!useForm.quantity || useForm.quantity <= 0) return;
-    if (useForm.quantity > selectedStockItem.value.quantity) {
+    if (!materialForm.quantity || materialForm.quantity <= 0) {
+        alert('Please enter a valid quantity.');
+        return;
+    }
+    if (materialForm.quantity > selectedStockItem.value.quantity) {
         alert('Quantity exceeds available stock.');
         return;
     }
-    useForm.post(route('warehouse.monitor.use', selectedStockItem.value.id), {
+    materialForm.post(route('warehouse.monitor.use', selectedStockItem.value.id), {
         preserveScroll: true,
         onSuccess: () => {
             showUseModal.value = false;
             selectedStockItem.value = null;
-            useForm.reset();
+            materialForm.reset();
+            router.reload({ only: ['sections', 'unassignedStock'] });
         },
     });
 };
-
-// Helper to get stock items on a shelf
-const getStockOnShelf = (shelfId) => {
-    // This should come from props. We'll assume each shelf object has a `stock_items` array from backend.
-    // For now, we look through unassignedStock? Actually assigned stock is not in unassignedStock.
-    // We'll rely on the data passed: each shelf should have stock_items in its object.
-    // Since we rebuild shelves from props, we need to merge.
-    const section = sectionsList.value.find(s => s.id === editingShelfSection.value?.id);
-    if (!section) return [];
-    const shelf = section.shelves?.find(sh => sh.id === shelfId);
-    return shelf?.stock_items || [];
-};
-
-// Since props.sections already includes shelves and stock_items, we can directly use them in the grid.
-// We'll display each shelf's stock items list.
 </script>
 
 <template>
@@ -281,22 +313,28 @@ const getStockOnShelf = (shelfId) => {
                     </div>
                 </div>
 
-                <!-- Grid Builder Controls (visible only in edit mode) -->
+                <!-- Error Alert -->
+                <div v-if="errorMessage" class="mb-6 bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-xl flex items-center gap-2">
+                    <AlertCircle class="w-4 h-4" />
+                    <span class="text-sm">{{ errorMessage }}</span>
+                </div>
+
+                <!-- Grid Builder Controls -->
                 <div v-if="editMode" class="mb-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
                     <div class="flex flex-wrap gap-4 items-end">
                         <div>
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Rows</label>
-                            <input type="number" v-model.number="rows" min="1" max="8" class="mt-1 w-24 px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
+                            <input type="number" v-model.number="rows" min="1" max="10" class="mt-1 w-24 px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
                         </div>
                         <div>
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Columns</label>
-                            <input type="number" v-model.number="cols" min="1" max="8" class="mt-1 w-24 px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
+                            <input type="number" v-model.number="cols" min="1" max="10" class="mt-1 w-24 px-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
                         </div>
                         <div class="text-xs text-slate-500">Adjust grid size, then add/remove sections.</div>
                     </div>
                 </div>
 
-                <!-- Unassigned Stock Panel (drag source) -->
+                <!-- Unassigned Stock Panel -->
                 <div v-if="unassignedStock.length > 0" class="mb-6 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-5">
                     <h3 class="text-sm font-black text-slate-800 dark:text-white mb-3 flex items-center gap-2">
                         <Package class="w-4 h-4" /> Unassigned Stock
@@ -322,7 +360,7 @@ const getStockOnShelf = (shelfId) => {
                         <div
                             v-for="cell in gridCells"
                             :key="`${cell.row}-${cell.col}`"
-                            class="relative border border-slate-200 dark:border-slate-700 rounded-xl min-h-[120px] bg-slate-50 dark:bg-slate-800/30"
+                            class="relative border border-slate-200 dark:border-slate-700 rounded-xl min-h-[140px] bg-slate-50 dark:bg-slate-800/30"
                         >
                             <!-- Section exists -->
                             <div v-if="cell.section" class="h-full flex flex-col p-2">
@@ -331,7 +369,7 @@ const getStockOnShelf = (shelfId) => {
                                     <div v-if="editMode" class="flex gap-1">
                                         <button @click="openEditSectionModal(cell.section)" class="p-1 rounded text-slate-400 hover:text-blue-600"><Edit2 class="w-3 h-3" /></button>
                                         <button @click="deleteSection(cell.section.id)" class="p-1 rounded text-slate-400 hover:text-red-600"><Trash2 class="w-3 h-3" /></button>
-                                        <button @click="openManageShelves(cell.section)" class="p-1 rounded text-slate-400 hover:text-emerald-600"><Shelf class="w-3 h-3" /></button>
+                                        <button @click="openManageShelves(cell.section)" class="p-1 rounded text-slate-400 hover:text-emerald-600"><LayoutList class="w-3 h-3" /></button>
                                     </div>
                                 </div>
                                 <!-- Shelves list -->
@@ -376,7 +414,7 @@ const getStockOnShelf = (shelfId) => {
                                 </div>
                             </div>
 
-                            <!-- Empty cell (add section button) -->
+                            <!-- Empty cell -->
                             <div v-else class="h-full flex items-center justify-center">
                                 <button
                                     v-if="editMode"
@@ -393,7 +431,7 @@ const getStockOnShelf = (shelfId) => {
             </div>
         </div>
 
-        <!-- Section Modal (Add/Edit) -->
+        <!-- Section Modal -->
         <Teleport to="body">
             <div v-if="showSectionModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm" @click.self="showSectionModal = false">
                 <div class="bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-700 w-full max-w-md p-6">
@@ -438,11 +476,11 @@ const getStockOnShelf = (shelfId) => {
                     <div class="space-y-4">
                         <div>
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Quantity to Use</label>
-                            <input v-model="useForm.quantity" type="number" min="0" :max="selectedStockItem?.quantity" step="0.01" class="mt-1 w-full px-3 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
+                            <input v-model="materialForm.quantity" type="number" min="0" :max="selectedStockItem?.quantity" step="0.01" class="mt-1 w-full px-3 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl" />
                         </div>
                         <div>
                             <label class="text-[10px] font-black text-slate-400 uppercase tracking-widest">Manufacturing Department</label>
-                            <select v-model="useForm.manufacturing_department" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
+                            <select v-model="materialForm.manufacturing_department" class="mt-1 w-full appearance-none pl-3 pr-8 py-2.5 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl">
                                 <option value="">Select department...</option>
                                 <option value="knitting">Knitting</option>
                                 <option value="dyeing">Dyeing</option>
@@ -453,7 +491,7 @@ const getStockOnShelf = (shelfId) => {
                     </div>
                     <div class="mt-6 flex gap-3">
                         <button @click="showUseModal = false" class="flex-1 py-2.5 text-sm font-bold rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition">Cancel</button>
-                        <button @click="submitUse" :disabled="useForm.processing" class="flex-1 py-2.5 text-sm font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">Send to Production</button>
+                        <button @click="submitUse" :disabled="materialForm.processing" class="flex-1 py-2.5 text-sm font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition">Send to Production</button>
                     </div>
                 </div>
             </div>
